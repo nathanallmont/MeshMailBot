@@ -1,0 +1,66 @@
+# Runs on big changes only: a pull request labelled "big", or by hand.
+name: ci
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check-3-11:
+    name: check (3.11)
+    if: &big github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'big')
+    runs-on: ubuntu-latest
+    env:
+      PYTHON_VERSION: "3.11"
+    steps: &check
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install --require-hashes --no-deps -r requirements-dev.lock
+      - run: bash scripts/check.sh
+  check-3-13:
+    name: check (3.13)
+    if: *big
+    runs-on: ubuntu-24.04-arm # the newest Python, on ARM
+    env:
+      PYTHON_VERSION: "3.13"
+    steps: *check
+  install:
+    # The real installer and service, against a stand-in for banshee-v.
+    if: *big
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --no-deps -r requirements-dev.lock
+      - name: Install twice (the second is an update), leave a message, list it and remove it
+        run: |
+          sudo install -d -m 0700 /etc/banshee-v /etc/banshee-v/keys
+          printf '[[roles]]\nname = "meshmailbot"\nkind = "app"\nport = 5010\ntoken_file = "keys/mail.token"\n' | sudo tee /etc/banshee-v/banshee-v.toml >/dev/null
+          python -c 'import secrets; print(secrets.token_urlsafe(32))' > "$RUNNER_TEMP/mail.token"
+          sudo install -m 0600 "$RUNNER_TEMP/mail.token" /etc/banshee-v/keys/mail.token
+          sudo bash deploy/install.sh
+          if sudo bash deploy/install.sh other; then exit 1; fi  # No such app.
+          printf '[[roles]]\nname = "other"\nkind = "app"\nport = 5011\ntoken_file = "keys/other.token"\n' | sudo tee -a /etc/banshee-v/banshee-v.toml >/dev/null
+          if sudo bash deploy/install.sh; then exit 1; fi  # Two apps: it must ask which.
+          sudo bash deploy/install.sh meshmailbot
+          python tests/fake_banshee.py 5010 "$RUNNER_TEMP/mail.token"
+          sudo meshmailbot list | tee list.txt
+          grep -q "for Bob (cdcdcdcd)" list.txt && grep -q "1 message waiting" list.txt
+          if grep -q "hello" list.txt; then exit 1; fi
+          test "$(sudo stat -c '%U %a' /var/lib/meshmailbot/mail.json)" = "meshmailbot 600"
+          sudo meshmailbot remove 1
+          sudo meshmailbot list | grep -q "0 messages waiting"
+          test "$(sudo stat -c '%U %a' /var/lib/meshmailbot/mail.json)" = "meshmailbot 600"
+          if meshmailbot list; then exit 1; fi  # Not without sudo.
+          systemctl is-active meshmailbot
+      - if: failure()
+        run: journalctl -u meshmailbot --no-pager | tail -40

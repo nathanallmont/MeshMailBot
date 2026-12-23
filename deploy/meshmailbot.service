@@ -1,0 +1,46 @@
+# MeshMailBot: an app on banshee-v (https://github.com/nathanallmont/banshee-v).
+# install.sh adds the address and the token's file in meshmailbot.service.d/banshee-v.conf.
+[Unit]
+Description=MeshMailBot, a MeshCore mailbox
+After=banshee-v.service
+Wants=banshee-v.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/meshmailbot/venv/bin/meshmailbot run
+# It stops when banshee-v refuses its token: starting again reads the new one.
+Restart=always
+RestartSec=30
+User=meshmailbot
+Group=meshmailbot
+StateDirectory=meshmailbot
+StateDirectoryMode=0700
+UMask=0077
+# It talks to banshee-v on this computer and to nothing else.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
