@@ -66,7 +66,7 @@ One LoRa radio normally means one MeshCore node. [banshee-v](https://github.com/
 
 👉 **[Get banshee-v](https://github.com/nathanallmont/banshee-v#install-and-update)** · [How apps like this one plug in](https://github.com/nathanallmont/banshee-v/blob/main/APP-INTERFACE.md)
 
-Use its latest code from the main branch: version 0.3.0 can't yet tell a bot what was delivered.
+You need version 0.4.0 or newer.
 
 ### 🤖 Then add the bot
 
